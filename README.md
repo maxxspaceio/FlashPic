@@ -17,29 +17,9 @@
 
 ---
 
-## 界面
+## 界面预览
 
-**上传工作台** —— 拖拽区、服务切换与近期记录一屏搞定
-
-![上传工作台](docs/screenshot/workspace.png)
-
-**本地记录** —— 表格视图，支持搜索、按节点筛选与批量导出
-
-![本地记录（表格）](docs/screenshot/history-list.png)
-
-**网格视图** —— 缩略图原比例居中，点击预览直达详情
-
-![本地记录（网格）](docs/screenshot/history-grid.png)
-
-**图片详情** —— 预览、元数据、四种分享链接、下载原图
-
-![图片详情](docs/screenshot/detail.png)
-
-**偏好设置** —— 默认节点、复制格式、快捷键与托盘行为
-
-![偏好设置](docs/screenshot/preferences.png)
-
-> 截图中的数据为演示内容，与任何真实上传记录无关。
+![FlashPic 界面预览](docs/preview.png)
 
 ## 它能做什么
 
