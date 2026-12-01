@@ -1,116 +1,178 @@
-# 图片上传工具
+<div align="center">
 
-基于 Python Tkinter 的桌面图片上传（图床）小工具，支持 **bm.md** 与 **freeimage.host** 两个上传服务，可多选批量上传、一键复制链接或 Markdown 引用，并带缩略图的历史记录。
+<img src="flashpic/assets/logo.png" alt="FlashPic" width="84" />
 
-## 功能特性
+# FlashPic
 
-- **双图床切换**：界面上拉框选择 `bm.md` 或 `freeimage.host`
-- **多图批量上传**：文件选择窗口支持多选，逐张上传并显示进度（`正在上传 2/5：xxx.png`），完成后汇总成功数
-- **两种复制格式**：
-  - 复制链接：每行一个 URL
-  - 复制 Markdown：`![](url)` 形式（alt 为空），同样每行一条
-- **缩略图历史**：上传成功后本地生成 44px 缩略图并以 base64 存入历史文件，原图删除后仍可查看；历史记录保留最近 200 条
-- **历史操作**：双击行复制链接，右键菜单（复制链接 / 复制 Markdown / 删除），支持多选批量删除与清空
-- **后台线程上传**：上传过程不阻塞界面，失败逐个汇总提示，不影响成功项
+**免登录的桌面图床上传工具** —— 拖拽、粘贴、批量上传，直链自动进剪贴板
 
-## 环境要求
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Platform](https://img.shields.io/badge/平台-Windows%2010%2F11-0078D4?logo=windows&logoColor=white)
+![UI](https://img.shields.io/badge/UI-CustomTkinter-006F5D)
+![Build](https://img.shields.io/badge/打包-PyInstaller%20单文件%2014.5%20MB-59657E)
 
-- Python 3.8+（自带 tkinter）
-- 依赖库：
+上传到 [bm.md](https://bm.md) 或 [freeimage.host](https://freeimage.host)，无需账号，装好即用。
+
+</div>
+
+---
+
+## 界面
+
+**上传工作台** —— 拖拽区、服务切换与近期记录一屏搞定
+
+![上传工作台](docs/screenshot/workspace.png)
+
+**本地记录** —— 表格视图，支持搜索、按节点筛选与批量导出
+
+![本地记录（表格）](docs/screenshot/history-list.png)
+
+**网格视图** —— 缩略图原比例居中，点击预览直达详情
+
+![本地记录（网格）](docs/screenshot/history-grid.png)
+
+**图片详情** —— 预览、元数据、四种分享链接、下载原图
+
+![图片详情](docs/screenshot/detail.png)
+
+**偏好设置** —— 默认节点、复制格式、快捷键与托盘行为
+
+![偏好设置](docs/screenshot/preferences.png)
+
+> 截图中的数据为演示内容，与任何真实上传记录无关。
+
+## 它能做什么
+
+- **三种上传方式**：文件多选、拖拽进窗口、`Ctrl + V` 粘贴剪贴板图片
+- **双图床**：bm.md（国内直连，支持 GIF 与多图并发）与 freeimage.host（海外 CDN），默认节点可随时切换
+- **批量上传**：后台线程逐张上传，实时进度，失败原因汇总，不卡界面
+- **四种复制格式**：直链 URL / Markdown / HTML / BBCode，上传成功后自动按所选格式写回剪贴板
+- **本地历史**：保留最近 200 条，缩略图、搜索、按节点筛选、表格与网格两种视图、勾选批量删除
+- **图片详情**：在线预览、分辨率与体积、复制链接、下载原图
+- **系统集成**：系统托盘、关窗进托盘、全局快捷键 `Ctrl + Shift + U` 随时呼出
+- **单文件绿色版**：约 14.5 MB，双击即用，启动到可操作约 4.5 秒
+
+## 快速开始
+
+### 直接运行 exe
+
+用源码打包（见下方[打包为 exe](#打包为-exe)），产物为单文件 `dist/FlashPic.exe`，复制到任意**可写目录**双击即可。
+
+### 从源码运行
+
+克隆仓库后（尚未推送到 GitHub 时，用本地目录代替这一步），在 Python 3.10+ 环境中：
 
 ```bash
-pip install requests pillow
-```
+git clone <仓库地址>
+cd image-upload
 
-`pillow` 仅用于生成缩略图，缺失时程序仍可上传，只是历史列表没有预览图。
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 
-## 运行
-
-```bash
 python upload_gui.py
 ```
+
+## 使用
+
+| 操作 | 方式 |
+|------|------|
+| 上传剪贴板截图 | 窗口聚焦时按 `Ctrl + V` |
+| 呼出 / 隐藏主窗口 | 全局 `Ctrl + Shift + U`（任意界面） |
+| 打开文件选择框 | 托盘菜单「选择图片上传」或工作台的「选择图片并上传」 |
+| 复制单张直链 | 历史列表双击该行，或详情页「复制直链」 |
+| 批量导出 Markdown | 勾选多行后点「批量复制 Markdown」 |
+| 下载原图 | 详情页「下载原图」 |
+
+支持格式：`png` `jpg` `jpeg` `gif` `webp` `bmp` `svg` `ico`。界面按单文件 20 MB 提示，实际上限以图床为准。
+
+## 设置
+
+偏好设置窗口里的选项持久化在 `settings.json`，字段如下：
+
+| 键 | 默认值 | 说明 |
+|----|--------|------|
+| `provider` | `bm.md` | 默认上传节点，可选 `freeimage.host` |
+| `copy_format` | `markdown` | 自动复制格式：`url` / `markdown` / `html` / `bbcode` |
+| `auto_copy` | `true` | 上传成功后自动复制 |
+| `paste_upload` | `true` | 允许 `Ctrl + V` 粘贴上传 |
+| `global_hotkey` | `true` | 注册全局 `Ctrl + Shift + U` |
+| `close_to_tray` | `true` | 关窗最小化到托盘而不退出 |
+
+freeimage.host 的 API Key 优先读环境变量 `FREEIMAGE_API_KEY`；未设置时使用内置的公开演示 Key，可能被限流，自用建议配置自己的 Key：
+
+```powershell
+setx FREEIMAGE_API_KEY "你的key"
+```
+
+## 数据文件
+
+运行时数据与程序放在同一目录，全部为明文，可直接备份或迁移。
+
+| 文件 | 说明 |
+|------|------|
+| `upload_history.json` | 上传历史（时间、节点、文件名、大小、链接、base64 缩略图），首次上传时创建 |
+| `settings.json` | 偏好设置，首次保存设置时创建 |
+| `*.json.lock` | 多实例并发写入的临时锁文件，程序退出后可删除 |
+
+历史文件兼容旧版本数据：缺少 `service` 时按 `bm.md` 显示，缺少 `thumb` 时预览为空。
 
 ## 打包为 exe
 
 ```bash
-pyinstaller --noconfirm --clean --onefile --windowed --name bm-md-uploader upload_gui.py
+python -m pip install -r requirements.txt
+python -m pip install pyinstaller
+pyinstaller FlashPic.spec
 ```
 
-产物为 `dist/bm-md-uploader.exe`，单文件绿色版，双击即用。历史记录自动写在 **exe 同级目录**，因此可以把 exe 拷贝到任意文件夹独立使用。
+产物为 `dist/FlashPic.exe`。构建解释器必须装有上述依赖，exe 里打进去的就是它所用的库与 Tk/Tcl 运行时。
 
-## 打包配置文件 bm-md-uploader.spec
+`FlashPic.spec` 里的体积裁剪（tkdnd 只留 win-x64、剔除 pyOpenSSL 死代码链、去掉 Tcl 时区数据等）逐条记录在 [docs/DESIGN.md](docs/DESIGN.md)。
 
-首次执行 `pyinstaller` 命令时，PyInstaller 会把命令行参数翻译成同名的 `.spec` 配置文件。之后可直接用它打包，无需重复敲参数：
+## 项目结构
+
+```
+image-upload/
+├── upload_gui.py          # 统一入口
+├── FlashPic.spec          # PyInstaller 构建参数
+├── requirements.txt
+├── flashpic/
+│   ├── app.py             # 主窗口、页面路由、上传流程
+│   ├── components.py      # 按钮/卡片/图标等基础控件
+│   ├── theme.py           # 配色、字体与图标注册
+│   ├── storage.py         # 历史与设置的持久化（带文件锁）
+│   ├── services.py        # bm.md / freeimage.host 上传与响应解析
+│   ├── imaging.py         # 缩略图生成与解码
+│   ├── formatting.py      # 四种链接格式
+│   ├── dispatch.py        # 工作线程回主线程的调度
+│   ├── system.py          # 系统托盘与全局快捷键
+│   └── pages/             # 工作台 / 本地记录 / 详情 / 偏好设置
+├── docs/                  # 设计说明、接口细节与截图
+└── tests/                 # 38 个单元测试
+```
+
+## 测试
 
 ```bash
-pyinstaller bm-md-uploader.spec
+python -m pip install pytest
+python -m pytest -q
 ```
 
-> 注意：改用 spec 方式构建后，命令行参数不再生效；而再次用带参数的 `pyinstaller` 命令构建则会覆盖重写该 spec 文件。
+覆盖历史记录兼容与持久化、多实例并发写入、设置校验、复制格式、上传响应解析、历史筛选、缩略图生成和主线程 UI 调度。
 
-文件由三段构成：
+## 技术栈
 
-- **`Analysis(['upload_gui.py'], ...)`**：依赖分析。从入口脚本扫描所有 `import`，收集 tkinter、requests、PIL 等模块及其子模块。
-  - `pathex`：额外的模块搜索路径
-  - `binaries` / `datas`：需附带的外部 DLL 与数据文件（本项目自动识别，故为空）
-  - `hiddenimports`：静态扫描发现不了、需手工补的模块（若动态导入导致 exe 报 `ModuleNotFoundError`，在此补充）
-  - `excludes`：主动排除的模块，可用于瘦身
-- **`PYZ(a.pure)`**：把纯 Python 模块压缩成一个归档。
-- **`EXE(...)`**：最终产物定义。
-  - `name`：输出 exe 文件名
-  - 将 `binaries`、`datas`、`PYZ` 打进同一文件 → 单文件模式
-  - `console=False`：窗口模式，运行时不弹黑色控制台
-  - `runtime_tmpdir=None`：运行时解压到系统临时目录。这也是源码中历史记录路径需用 `sys.executable`（exe 所在目录）而非 `__file__`（临时解压目录）的原因
-  - `upx=True`：装有 UPX 时做体积压缩，未安装则该项无效果
-  - `codesign_identity` 等为 macOS 签名相关项，Windows 下为 `None`
+Python · CustomTkinter · tkinterdnd2（拖拽）· pystray（托盘）· Pillow（缩略图）· requests（上传）· PyInstaller（单文件打包）
 
-该文件体积小、可锁定打包参数，建议纳入版本控制，便于换机或后续调整图标、排除模块时复用。
+## 已知限制
 
-## 数据文件
+- 上传得到的是**公开可访问**的链接，请勿上传私密内容
+- 删除历史记录只清理本地，不会删除图床上的图片；当前版本不提供远程销毁或过期倒计时
+- 仅 Windows 提供系统托盘与全局快捷键
+- SVG 一般无法生成缩略图，但上传与复制不受影响
+- 请放在可写目录运行；装进 `Program Files` 等受保护目录时无法保存设置和历史
 
-| 文件 | 说明 |
-|------|------|
-| `upload_history.json` | 与程序同目录的历史记录（时间、服务、文件名、大小、链接、base64 缩略图），首次上传时自动创建 |
-| `dist/`、`build/` | PyInstaller 输出，可随时删除重建，已在 `.gitignore` 中忽略 |
+## 许可
 
-## 上传接口说明
-
-两个服务的接口细节（逆向自 bm.md 前端源码并实测验证）：
-
-### bm.md
-
-```
-POST https://bm.md/api/upload/image
-Content-Type: multipart/form-data
-
-file  = <图片二进制>
-name  = <文件名>
-
-响应：{"url": "https://tmp.bm.md/file/1557931787756249151"}
-```
-
-### freeimage.host
-
-```
-POST https://freeimage.host/api/1/upload
-Content-Type: multipart/form-data
-
-source = <图片二进制>
-key    = <API Key>
-action = upload
-format = json
-
-响应：取 image.url，回退 image.display_url
-```
-
-## 注意事项
-
-- 源码中内嵌了 freeimage.host 的公开演示 API Key，若仓库转为公开，建议改为从环境变量读取
-- SVG 图片通常无法生成缩略图（Pillow 不做矢量渲染），此类记录预览为空，但上传与链接不受影响
-- 旧版本产生的历史记录没有 `service` / `thumb` 字段，加载时服务默认显示为 `bm.md`，预览为空
-- 上传接口无需登录鉴权，请避免上传私密图片；托管链接为公开可访问
-
-## 致谢
-
-- [bm.md](https://bm.md/) —— Markdown 排版助手，其图床接口由本项目前端源码逆向得到
-- [freeimage.host](https://freeimage.host/) —— 免费图片托管服务
+本仓库当前未附带开源许可证文件，版权归 MaxxSpace 所有。品牌名为 FlashPic，公司名为 MaxxSpace。

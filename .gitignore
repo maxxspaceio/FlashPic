@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.pyc
+.pytest_cache/
 
 # PyInstaller 构建产物
 build/
@@ -8,6 +9,9 @@ dist/
 
 # 运行时数据（含真实上传链接与文件名）
 upload_history.json
+upload_history.json.lock
+settings.json
+settings.json.lock
 
 # 与本工具无关的历史输出
 output/
