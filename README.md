@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/平台-Windows%2010%2F11-0078D4?logo=windows&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-CustomTkinter-006F5D)
-![Build](https://img.shields.io/badge/打包-PyInstaller%20单文件%2014.5%20MB-59657E)
+![Build](https://img.shields.io/badge/打包-PyInstaller%20单文件%2F目录版-59657E)
 
 上传到 [bm.md](https://bm.md) 或 [freeimage.host](https://freeimage.host)，无需账号，装好即用。
 
@@ -29,14 +29,21 @@
 - **四种复制格式**：直链 URL / Markdown / HTML / BBCode，上传成功后自动按所选格式写回剪贴板
 - **本地历史**：保留最近 200 条，缩略图、搜索、按节点筛选、表格与网格两种视图、勾选批量删除
 - **图片详情**：在线预览、分辨率与体积、复制链接、下载原图
+- **关于窗口**：从偏好设置右上角菜单查看版本、产品说明与支持节点
 - **系统集成**：系统托盘、关窗进托盘、全局快捷键 `Ctrl + Shift + U` 随时呼出
-- **单文件绿色版**：约 14.5 MB，双击即用，启动到可操作约 4.5 秒
+- **始终单实例**：重复双击会唤醒已有窗口，不会启动多个应用进程
+- **两种绿色版**：单文件 exe 约 14.5 MB；portable 目录版压缩包约 14.1 MB，启动无需临时解压
 
 ## 快速开始
 
-### 直接运行 exe
+### 直接运行
 
-用源码打包（见下方[打包为 exe](#打包为-exe)），产物为单文件 `dist/FlashPic.exe`，复制到任意**可写目录**双击即可。
+用源码打包（见下方[打包为 exe](#打包为-exe)）：
+
+- 单文件版：运行 `dist/FlashPic.exe`。
+- Portable 目录版：解压 `dist/FlashPic_v0.0.1-portable.zip`，运行 `FlashPic/FlashPic.exe`。请保留同目录下的 `_internal` 文件夹，不要只复制 exe。
+
+两种版本都需放在**可写目录**，以便保存设置和历史。
 
 ### 从源码运行
 
@@ -103,19 +110,34 @@ setx FREEIMAGE_API_KEY "你的key"
 ```bash
 python -m pip install -r requirements.txt
 python -m pip install pyinstaller
-pyinstaller FlashPic.spec
+# 安装 UPX 并确保 upx.exe 在 PATH 中，否则产物会更大
 ```
 
-产物为 `dist/FlashPic.exe`。构建解释器必须装有上述依赖，exe 里打进去的就是它所用的库与 Tk/Tcl 运行时。
+### 单文件版
 
-`FlashPic.spec` 里的体积裁剪（tkdnd 只留 win-x64、剔除 pyOpenSSL 死代码链、去掉 Tcl 时区数据等）逐条记录在 [docs/DESIGN.md](docs/DESIGN.md)。
+```bash
+pyinstaller --clean FlashPic.spec
+```
+
+产物为 `dist/FlashPic.exe`，每次启动会解压到系统临时目录，正常退出后自动清理。
+
+### Portable 目录版（推荐）
+
+```bash
+python build_portable.py
+```
+
+产物为 `dist/FlashPic_v0.0.1-portable.zip`。解压后运行 `FlashPic/FlashPic.exe`，依赖位于同目录的 `_internal` 文件夹，启动时不会解压到系统临时目录。
+
+构建解释器必须装有上述依赖，exe 里打进去的就是它所用的库与 Tk/Tcl 运行时。`FlashPic.spec` 里的体积裁剪（tkdnd 只留 win-x64、剔除 pyOpenSSL 死代码链、排除未使用的 NumPy、去掉 Tcl 时区数据等）逐条记录在 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 项目结构
 
 ```
 image-upload/
 ├── upload_gui.py          # 统一入口
-├── FlashPic.spec          # PyInstaller 构建参数
+├── FlashPic.spec          # PyInstaller 构建参数（单文件 / 目录版）
+├── build_portable.py      # 生成 portable 目录版 zip
 ├── requirements.txt
 ├── flashpic/
 │   ├── app.py             # 主窗口、页面路由、上传流程
@@ -127,9 +149,9 @@ image-upload/
 │   ├── formatting.py      # 四种链接格式
 │   ├── dispatch.py        # 工作线程回主线程的调度
 │   ├── system.py          # 系统托盘与全局快捷键
-│   └── pages/             # 工作台 / 本地记录 / 详情 / 偏好设置
+│   └── pages/             # 工作台 / 本地记录 / 详情 / 偏好设置 / 关于
 ├── docs/                  # 设计说明、接口细节与截图
-└── tests/                 # 38 个单元测试
+└── tests/                 # 44 个单元测试
 ```
 
 ## 测试
@@ -139,7 +161,7 @@ python -m pip install pytest
 python -m pytest -q
 ```
 
-覆盖历史记录兼容与持久化、多实例并发写入、设置校验、复制格式、上传响应解析、历史筛选、缩略图生成和主线程 UI 调度。
+覆盖历史记录兼容与持久化、多实例并发写入、单实例启动、窗口拖动命中测试、设置校验、版本号一致性、复制格式、上传响应解析、历史筛选、缩略图生成和主线程 UI 调度。
 
 ## 技术栈
 

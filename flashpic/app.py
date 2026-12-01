@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import webbrowser
+from ctypes import wintypes
 from pathlib import Path
 
 import customtkinter as ctk
@@ -23,11 +24,13 @@ from .components import (
 from .dispatch import UiDispatcher
 from .formatting import format_links
 from .imaging import image_from_b64, make_thumbnail_b64, thumbnail_b64
+from .pages.about import AboutWindow
 from .pages.detail import DetailPage
 from .pages.history import HistoryPage
 from .pages.preferences import PreferencesWindow
 from .pages.workspace import WorkspacePage
 from .services import UPLOADERS, UploadError
+from .single_instance import claim_single_instance
 from .storage import HistoryStore, SettingsStore, app_dir
 from .system import TrayManager, WindowsHotkey
 from .theme import (
@@ -90,6 +93,7 @@ class FlashPicApp:
         self.uploading = False
         self.current_results = []
         self.preferences_window = None
+        self.about_window = None
         self.toast_job = None
         self.toast_widget = None
 
@@ -155,6 +159,8 @@ class FlashPicApp:
             return
         try:
             user32 = ctypes.windll.user32
+            user32.GetParent.argtypes = [wintypes.HWND]
+            user32.GetParent.restype = wintypes.HWND
             hwnd = user32.GetParent(self.root.winfo_id())
             if not hwnd:
                 return
@@ -246,24 +252,88 @@ class FlashPicApp:
         for controls in self.window_controls:
             controls.set_zoomed(zoomed)
 
-    def window_drag_start(self, event):
-        if self.root.state() == "zoomed":
+    def _window_handle(self, window):
+        user32 = ctypes.windll.user32
+        user32.GetParent.argtypes = [wintypes.HWND]
+        user32.GetParent.restype = wintypes.HWND
+        return user32.GetParent(window.winfo_id()) or window.winfo_id()
+
+    def _is_interactive_widget(self, widget):
+        interactive_types = (
+            NavLink,
+            ctk.CTkButton,
+            ctk.CTkRadioButton,
+            ctk.CTkCheckBox,
+            ctk.CTkSwitch,
+            ctk.CTkOptionMenu,
+            ctk.CTkComboBox,
+            ctk.CTkEntry,
+            ctk.CTkTextbox,
+            ctk.CTkSlider,
+        )
+        while widget is not None:
+            if isinstance(widget, interactive_types):
+                return True
+            bind = getattr(widget, "bind", None)
+            toplevel = getattr(widget, "winfo_toplevel", None)
+            if (
+                bind is not None
+                and (toplevel is None or toplevel() is not widget)
+                and not getattr(widget, "_flashpic_drag_bound", False)
+                and bind("<Button-1>")
+            ):
+                return True
+            widget = getattr(widget, "master", None)
+        return False
+
+    def window_drag_start(self, event, window=None):
+        if self._is_interactive_widget(event.widget):
             self._drag_offset = None
             return
+        window = window or self.root
+        if window.state() == "zoomed":
+            self._drag_offset = None
+            return
+        if window is self.root and sys.platform == "win32":
+            user32 = ctypes.windll.user32
+            user32.ReleaseCapture.restype = wintypes.BOOL
+            user32.PostMessageW.argtypes = [
+                wintypes.HWND,
+                wintypes.UINT,
+                ctypes.c_size_t,
+                ctypes.c_ssize_t,
+            ]
+            user32.PostMessageW.restype = wintypes.BOOL
+            self._drag_offset = None
+            user32.ReleaseCapture()
+            user32.PostMessageW(self._window_handle(window), 0x00A1, 2, 0)
+            return
         self._drag_offset = (
-            event.x_root - self.root.winfo_x(),
-            event.y_root - self.root.winfo_y(),
+            event.x_root - window.winfo_rootx(),
+            event.y_root - window.winfo_rooty(),
         )
 
-    def window_drag_move(self, event):
-        if self._drag_offset is None or self.root.state() == "zoomed":
+    def window_drag_move(self, event, window=None):
+        window = window or self.root
+        if window is self.root:
             return
-        x = event.x_root - self._drag_offset[0]
-        y = event.y_root - self._drag_offset[1]
-        self.root.geometry(f"+{x}+{y}")
+        if self._drag_offset is None:
+            return
+        if window.state() == "zoomed":
+            return
+        frame_x = window.winfo_rootx() - window.winfo_x()
+        frame_y = window.winfo_rooty() - window.winfo_y()
+        x = event.x_root - self._drag_offset[0] - frame_x
+        y = event.y_root - self._drag_offset[1] - frame_y
+        window.geometry(f"+{x}+{y}")
 
-    def window_drag_toggle(self, _event=None):
-        self.toggle_maximize()
+    def window_drag_toggle(self, event=None, window=None):
+        if event is not None and self._is_interactive_widget(event.widget):
+            return
+        window = window or self.root
+        self._drag_offset = None
+        window.state("normal" if window.state() == "zoomed" else "zoomed")
+        self.root.after(60, self._sync_window_state)
 
     def _build_shell(self):
         self.root.grid_rowconfigure(2, weight=1)
@@ -290,13 +360,6 @@ class FlashPicApp:
             text_color=COLORS["text"],
         )
         self.brand_title.pack(anchor="w")
-        self.brand_subtitle = ctk.CTkLabel(
-            brand,
-            text="免费暂存图床",
-            font=font(12),
-            text_color=COLORS["muted"],
-        )
-        self.brand_subtitle.pack(anchor="w")
 
         nav = ctk.CTkFrame(self.header_inner, fg_color="transparent")
         nav.pack(side="left", padx=(32, 0))
@@ -333,18 +396,7 @@ class FlashPicApp:
         )
         WindowControls(right, self).pack(side="left")
 
-        enable_window_drag(
-            self,
-            self.header,
-            self.header_inner,
-            left,
-            self.brand_logo,
-            brand,
-            self.brand_title,
-            self.brand_subtitle,
-            nav,
-            right,
-        )
+        enable_window_drag(self, self.header, recursive=True)
 
         self.root.bind("<Configure>", self._on_root_configure, add="+")
 
@@ -359,38 +411,9 @@ class FlashPicApp:
         self.page_host.place(relx=0.5, rely=0, anchor="n", relwidth=1, relheight=1)
         self.content.bind("<Configure>", self._resize_page_host)
 
-        self.footer = ctk.CTkFrame(self.root, fg_color=COLORS["card"], height=50, corner_radius=0)
-        self.footer.grid(row=3, column=0, sticky="ew")
-        self.footer.grid_propagate(False)
-        ctk.CTkFrame(self.footer, fg_color=COLORS["border"], height=1).place(
-            x=0, y=0, relwidth=1
-        )
-        self.footer_inner = ctk.CTkFrame(self.footer, fg_color="transparent")
-        self.footer_inner.place(relx=0.5, y=1, anchor="n", relwidth=1, relheight=1)
-        self.footer.bind("<Configure>", self._resize_footer)
-        self._resize_footer()
-        ctk.CTkLabel(
-            self.footer_inner,
-            text="FlashPic · 免登录临时图床工具，历史记录仅保存在当前设备本地",
-            font=font(12),
-            text_color=COLORS["muted"],
-        ).pack(side="left", pady=(0, 1))
-        ctk.CTkLabel(
-            self.footer_inner,
-            text="支持节点：bm.md / freeimage.host",
-            font=font(12),
-            text_color=COLORS["muted"],
-        ).pack(side="right", pady=(0, 1))
-
     def _resize_header(self, _event=None):
         width = self.header.winfo_width() or MIN_WINDOW_WIDTH
         self.header_inner.place_configure(
-            relwidth=min(1160, max(0, width - 64)) / max(1, width)
-        )
-
-    def _resize_footer(self, _event=None):
-        width = self.footer.winfo_width() or MIN_WINDOW_WIDTH
-        self.footer_inner.place_configure(
             relwidth=min(1160, max(0, width - 64)) / max(1, width)
         )
 
@@ -409,7 +432,7 @@ class FlashPicApp:
         self.status_badge.set_text(self._status_text())
 
     def _set_shell_chrome(self, visible):
-        for widget in (self.header, self.header_border, self.footer):
+        for widget in (self.header, self.header_border):
             if visible:
                 widget.grid()
             else:
@@ -766,6 +789,15 @@ class FlashPicApp:
         else:
             self.preferences_window.focus()
 
+    def open_about(self):
+        parent = self.root
+        if self.preferences_window is not None and self.preferences_window.winfo_exists():
+            parent = self.preferences_window
+        if self.about_window is None or not self.about_window.winfo_exists():
+            self.about_window = AboutWindow(parent, self)
+        else:
+            self.about_window.focus()
+
     def _global_hotkey(self):
         self.dispatcher.post(self._hotkey_action)
 
@@ -801,7 +833,14 @@ class FlashPicApp:
         self.root.mainloop()
 
 
+_instance_handle = None
+
+
 def main():
+    global _instance_handle
+    _instance_handle = claim_single_instance()
+    if not _instance_handle:
+        return
     FlashPicApp().run()
 
 

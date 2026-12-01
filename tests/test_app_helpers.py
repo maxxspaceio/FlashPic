@@ -3,9 +3,18 @@ from types import SimpleNamespace
 
 from PIL import Image
 
+import build_portable
+from flashpic import __version__
 from flashpic import app as app_module
 from flashpic.app import FlashPicApp
+from flashpic.components import NavLink, enable_window_drag
 from flashpic.pages.preferences import PreferencesWindow
+
+
+def test_version_is_shared_with_portable_build():
+    assert __version__ == "0.0.1"
+    assert build_portable.VERSION == __version__
+    assert build_portable.ZIP_PATH.name == "FlashPic_v0.0.1-portable.zip"
 
 
 def test_paste_upload_removes_temp_image_when_upload_is_rejected(monkeypatch):
@@ -138,6 +147,101 @@ def test_center_window_keeps_window_on_small_screen():
     app._center_window(980, 680)
 
     assert geometries == ["980x680+0+0"]
+
+
+def test_window_drag_ignores_interactive_widgets_but_not_tk_root_command():
+    app = FlashPicApp.__new__(FlashPicApp)
+    nav_link = NavLink.__new__(NavLink)
+    nav_link.master = None
+    root_like = SimpleNamespace(
+        command=lambda: None,
+        bind=lambda _sequence: "",
+        winfo_toplevel=lambda: root_like,
+        master=None,
+    )
+    drop_zone = SimpleNamespace(bind=lambda _sequence: "choose_files", master=None)
+    passive_label = SimpleNamespace(master=None)
+
+    assert app._is_interactive_widget(nav_link) is True
+    assert app._is_interactive_widget(root_like) is False
+    assert app._is_interactive_widget(drop_zone) is True
+    assert app._is_interactive_widget(passive_label) is False
+
+
+def test_main_window_drag_posts_native_move_without_blocking(monkeypatch):
+    app = FlashPicApp.__new__(FlashPicApp)
+    app.root = SimpleNamespace(state=lambda: "normal")
+    app._window_handle = lambda _window: 123
+    calls = []
+    fake_user32 = SimpleNamespace(
+        ReleaseCapture=lambda: calls.append("release"),
+        PostMessageW=lambda *args: calls.append(("post", args)) or True,
+        SendMessageW=lambda *_args: (_ for _ in ()).throw(AssertionError("blocking drag")),
+    )
+    monkeypatch.setattr(app_module.ctypes.windll, "user32", fake_user32)
+    event = SimpleNamespace(widget=SimpleNamespace(master=None), x_root=158, y_root=151)
+
+    app.window_drag_start(event)
+
+    assert calls == ["release", ("post", (123, 0x00A1, 2, 0))]
+    assert app._drag_offset is None
+
+
+def test_modal_window_drag_moves_by_client_offset(monkeypatch):
+    app = FlashPicApp.__new__(FlashPicApp)
+    app.root = object()
+    geometries = []
+    window = SimpleNamespace(
+        state=lambda: "normal",
+        winfo_x=lambda: 0,
+        winfo_y=lambda: 0,
+        winfo_rootx=lambda: 8,
+        winfo_rooty=lambda: 31,
+        geometry=geometries.append,
+    )
+    fake_user32 = SimpleNamespace(
+        PostMessageW=lambda *_args: (_ for _ in ()).throw(AssertionError("modal native drag"))
+    )
+    monkeypatch.setattr(app_module.ctypes.windll, "user32", fake_user32)
+    press = SimpleNamespace(widget=SimpleNamespace(master=None), x_root=158, y_root=151)
+
+    app.window_drag_start(press, window=window)
+    app.window_drag_move(SimpleNamespace(x_root=238, y_root=181), window=window)
+
+    assert app._drag_offset == (150, 120)
+    assert geometries == ["+80+30"]
+
+
+def test_recursive_drag_binding_skips_root_to_avoid_double_toggle():
+    calls = []
+
+    class FakeWidget:
+        def __init__(self, children=()):
+            self.children = children
+            self.bindings = []
+
+        def winfo_children(self):
+            return self.children
+
+        def bind(self, sequence, callback, add=False):
+            self.bindings.append((sequence, callback, add))
+
+    child = FakeWidget()
+    root = FakeWidget([child])
+    app = SimpleNamespace(
+        root=root,
+        window_drag_start=lambda *_args, **_kwargs: calls.append("start"),
+        window_drag_move=lambda *_args, **_kwargs: calls.append("move"),
+        window_drag_toggle=lambda *_args, **_kwargs: calls.append("toggle"),
+    )
+
+    enable_window_drag(app, root, recursive=True)
+    event = object()
+    for _sequence, callback, _add in child.bindings:
+        callback(event)
+
+    assert root.bindings == []
+    assert calls == ["start", "move", "toggle"]
 
 
 def test_hotkey_registration_failure_is_reported(monkeypatch):

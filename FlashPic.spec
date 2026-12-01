@@ -1,6 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import os
+
 from PyInstaller.utils.hooks import collect_all
+
+
+ONEDIR = os.environ.get("FLASHPIC_BUILD_MODE") == "onedir"
 
 
 def keep_win64_tkdnd(entry):
@@ -47,6 +52,8 @@ a = Analysis(
         "PIL._avif",
         "PIL.ImageCms",
         "PIL._imagingcms",
+        # Pillow's optional array interface is unused; NumPy adds ~27MB (mostly OpenBLAS).
+        "numpy",
         # Build-time helpers dragged in by tkinterdnd2.__pyinstaller and its graph.
         "PyInstaller",
         "setuptools",
@@ -66,12 +73,7 @@ pyz = PYZ(a.pure)
 # Tcl timezone data is only read by Tcl's clock command, which the app never uses.
 a.datas = [d for d in a.datas if "_tcl_data/tzdata/" not in d[0].replace("\\", "/")]
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
+exe_options = dict(
     name="FlashPic",
     debug=False,
     bootloader_ignore_signals=False,
@@ -87,3 +89,30 @@ exe = EXE(
     entitlements_file=None,
     icon="flashpic/assets/flashpic.ico",
 )
+
+if ONEDIR:
+    exe = EXE(
+        pyz,
+        a.scripts,
+        [],
+        exclude_binaries=True,
+        **exe_options,
+    )
+    coll = COLLECT(
+        exe,
+        a.binaries,
+        a.datas,
+        strip=False,
+        upx=True,
+        upx_exclude=[],
+        name="FlashPic",
+    )
+else:
+    exe = EXE(
+        pyz,
+        a.scripts,
+        a.binaries,
+        a.datas,
+        [],
+        **exe_options,
+    )

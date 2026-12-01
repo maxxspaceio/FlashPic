@@ -6,6 +6,7 @@ from ..components import (
     SegmentedControl,
     card,
     checkbox,
+    enable_window_drag,
     icon_button,
     icon_label,
     primary_button,
@@ -13,7 +14,7 @@ from ..components import (
     secondary_button,
 )
 from ..storage import COPY_FORMATS, DEFAULT_SETTINGS, PROVIDERS
-from ..theme import COLORS, display_font, font, mono_font
+from ..theme import COLORS, chrome_icon, display_font, font, mono_font
 
 
 FORMAT_LABELS = {
@@ -33,8 +34,10 @@ MODAL_HEIGHT = 672
 class PreferencesWindow(ctk.CTkToplevel):
     def __init__(self, parent, app):
         super().__init__(parent)
+        self.withdraw()
         self.app = app
         self.scrim = tk.Toplevel(parent)
+        self.scrim.withdraw()
         self.scrim.overrideredirect(True)
         self.scrim.configure(bg=COLORS["text"])
         self.scrim.attributes("-alpha", 0.42)
@@ -62,8 +65,9 @@ class PreferencesWindow(ctk.CTkToplevel):
         self.provider_cards = {}
         self._shortcut_rows = []
         self._build()
+        enable_window_drag(self.app, self.body, window=self, recursive=True)
         self.bind("<Escape>", lambda _event: self.destroy())
-        self.after(30, self._activate)
+        self.after_idle(self._present)
 
     def _place_over_parent(self, parent):
         parent.update_idletasks()
@@ -76,6 +80,16 @@ class PreferencesWindow(ctk.CTkToplevel):
             f"{parent.winfo_width()}x{parent.winfo_height()}+"
             f"{parent.winfo_rootx()}+{parent.winfo_rooty()}"
         )
+
+    def _present(self):
+        if not self.winfo_exists() or self.scrim is None:
+            return
+        self.update_idletasks()
+        self.scrim.deiconify()
+        self.deiconify()
+        self.scrim.lift()
+        self.lift()
+        self.after(0, self._activate)
 
     def _activate(self):
         if not self.winfo_exists():
@@ -119,6 +133,26 @@ class PreferencesWindow(ctk.CTkToplevel):
             text_color=COLORS["muted"],
             anchor="w",
         ).pack(anchor="w", pady=(1, 0))
+        menu_image = ctk.CTkImage(
+            light_image=chrome_icon("more_horiz", 18, COLORS["muted"]),
+            size=(18, 18),
+        )
+        menu_button = ctk.CTkButton(
+            row,
+            text="",
+            image=menu_image,
+            command=self.app.open_about,
+            width=34,
+            height=34,
+            fg_color=COLORS["card"],
+            hover_color=COLORS["surface_strong"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=8,
+        )
+        menu_button.icon_image = menu_image
+        self.about_button = menu_button
+        menu_button.pack(side="right", padx=(0, 8))
         icon_button(
             row,
             "close",

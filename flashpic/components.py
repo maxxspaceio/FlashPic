@@ -225,11 +225,35 @@ class WindowControls(ctk.CTkFrame):
         self._max_button.icon_image = image
 
 
-def enable_window_drag(app, *widgets):
+def enable_window_drag(app, *widgets, window=None, recursive=False):
+    def bind_widget(widget, bind=True):
+        if bind:
+            widget._flashpic_drag_bound = True
+            widget.bind(
+                "<Button-1>",
+                lambda event: app.window_drag_start(event, window=window),
+                add="+",
+            )
+            widget.bind(
+                "<B1-Motion>",
+                lambda event: app.window_drag_move(event, window=window),
+                add="+",
+            )
+            widget.bind(
+                "<Double-Button-1>",
+                lambda event: app.window_drag_toggle(event, window=window),
+                add="+",
+            )
+        if recursive:
+            children = list(widget.winfo_children())
+            canvas = getattr(widget, "_canvas", None)
+            if canvas is not None and canvas not in children:
+                children.append(canvas)
+            for child in children:
+                bind_widget(child)
+
     for widget in widgets:
-        widget.bind("<Button-1>", app.window_drag_start, add="+")
-        widget.bind("<B1-Motion>", app.window_drag_move, add="+")
-        widget.bind("<Double-Button-1>", app.window_drag_toggle, add="+")
+        bind_widget(widget, bind=not (recursive and widget is app.root))
 
 
 def icon_label(parent, name, size=18, color=None, **kwargs):

@@ -12,7 +12,8 @@
 - **四种复制格式**：URL、Markdown、HTML、BBCode；Markdown 使用空 alt
 - **历史记录**：本地保存最近 200 条，支持缩略图、搜索、服务筛选、表格/网格视图和批量删除
 - **图片详情**：预览、元数据、复制链接、下载原图
-- **系统集成**：系统托盘、关闭到托盘、全局快捷键 `Ctrl + Shift + U`
+- **关于窗口**：从偏好设置右上角菜单打开，展示版本、产品定位与支持节点
+- **系统集成**：系统托盘、关闭到托盘、全局快捷键 `Ctrl + Shift + U`，Windows 命名互斥锁保证单实例并唤醒已有窗口
 - **本地设置**：默认服务、复制格式、自动复制、粘贴上传、托盘和快捷键设置持久化
 
 > 当前版本不提供远程销毁或过期倒计时；删除历史记录只会移除本地记录，不会删除图床上的图片。
@@ -43,21 +44,34 @@ python -m pip install pytest
 python -m pytest -q
 ```
 
-测试覆盖历史记录兼容与持久化、多实例并发写入、设置校验、复制格式、上传响应解析、历史筛选、缩略图生成和主线程 UI 调度。
+测试覆盖历史记录兼容与持久化、多实例并发写入、单实例互斥锁、窗口拖动命中、主窗口非阻塞原生拖动与弹窗坐标偏移、设置校验、复制格式、上传响应解析、历史筛选、缩略图生成和主线程 UI 调度。
 
 ## 打包为 exe
 
-安装 PyInstaller 后执行：
+安装 PyInstaller 与 UPX 后执行：
 
 ```bash
 python -m pip install -r requirements.txt
 python -m pip install pyinstaller
-pyinstaller FlashPic.spec
 ```
 
 打包用的解释器必须装有上面这些依赖，exe 里打进去的就是它所用的库与 Tk/Tcl 运行时。
 
-产物为 `dist/FlashPic.exe`。单文件绿色版，双击即用；`upload_history.json` 与 `settings.json` 会保存在 exe 同级目录。当前产物约 14.5 MB，启动到窗口居中约 4.5 秒。
+### 单文件版
+
+```bash
+pyinstaller --clean FlashPic.spec
+```
+
+产物为 `dist/FlashPic.exe`，约 14.5 MB。每次启动会解压到系统临时目录，正常退出后自动清理；`upload_history.json` 与 `settings.json` 保存在 exe 同级目录。
+
+### Portable 目录版
+
+```bash
+python build_portable.py
+```
+
+产物为 `dist/FlashPic_v0.0.1-portable.zip`，约 14.1 MB。解压后运行 `FlashPic/FlashPic.exe`，依赖位于 `_internal`，启动时不产生 `_MEI` 临时解压目录。运行时与 portable 包名共用 `flashpic/__init__.py` 中的 `__version__`，界面显示为 `v0.0.1`。
 
 ## FlashPic.spec 说明
 
@@ -68,20 +82,23 @@ pyinstaller FlashPic.spec
 - `keep_win64_tkdnd()`：tkdnd 附带 12 个平台的库（约 2.1 MB），只保留 win-x64
 - `datas`：附带 `logo.png`、`flashpic.ico` 与实际注册的 4 个字体及其许可证
 - `hiddenimports`：过滤掉 `tkinterdnd2.__pyinstaller`（否则会把整套 PyInstaller / setuptools 依赖图打进包里），并补充 Windows 托盘后端 `pystray._win32`
-- `excludes`：requests 的 pyOpenSSL 回退分支在 `ssl.HAS_SNI` 恒为真的环境下是死代码，排除它可连带去掉 cryptography / cffi / setuptools / xml 等；同时排除用不到的 brotli、zstandard 解压与 Pillow 的 AVIF、ICC 支持
+- `excludes`：requests 的 pyOpenSSL 回退分支在 `ssl.HAS_SNI` 恒为真的环境下是死代码，排除它可连带去掉 cryptography / cffi / setuptools / xml 等；同时排除用不到的 brotli、zstandard 解压、Pillow 的 AVIF、ICC 支持，以及 Pillow 可选但应用未使用的 NumPy 数组接口（避免打入约 27 MB 的 NumPy/OpenBLAS）
 - `a.datas` 过滤：删除 Tcl 时区数据（仅 Tcl `clock` 命令读取，应用不使用）
 - `PYZ(a.pure)`：把纯 Python 模块压缩成归档
-- `EXE(...)`：生成最终单文件程序
+- `FLASHPIC_BUILD_MODE=onedir`：`build_portable.py` 设置此环境变量，使同一个 spec 生成目录版
+- `EXE(..., exclude_binaries=True)`：目录版只生成引导 exe
+- `COLLECT(...)`：把依赖收集到 `dist/FlashPic/_internal`，运行时直接读取，无需临时解压
+- `EXE(...)`：未设置目录模式时生成最终单文件程序
   - `name='FlashPic'`：输出文件名
   - `icon='flashpic/assets/flashpic.ico'`：应用图标，含 16/32/48/64/128/256 多尺寸
   - `console=False`：窗口模式，不显示黑色控制台
   - `runtime_tmpdir=None`：单文件运行时解压到系统临时目录，因此运行时数据使用 `sys.executable` 所在目录，而不是 `__file__` 临时目录
-  - `upx=True`：检测到 UPX 时压缩，未安装时无影响
+  - `upx=True`：使用 PATH 中的 UPX 压缩 DLL；未安装时 PyInstaller 会跳过压缩，产物约 16.5 MB，安装 UPX 后约 14.5 MB
 
-之后可直接运行：
+之后可直接运行单文件版：
 
 ```bash
-pyinstaller FlashPic.spec
+pyinstaller --clean FlashPic.spec
 ```
 
 ## 数据文件

@@ -155,6 +155,11 @@ def chrome_icon(name, size=16, color="#3D4946"):
 
     if name == "minimize":
         line((left, canvas * 0.52), (right, canvas * 0.52))
+    elif name == "more_horiz":
+        radius = stroke * 0.9
+        for x in (canvas * 0.25, canvas * 0.5, canvas * 0.75):
+            y = canvas * 0.5
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color)
     elif name == "maximize":
         draw.rounded_rectangle(
             (left, top, right, bottom), radius=canvas * 0.04, outline=color, width=stroke
